@@ -1,0 +1,134 @@
+// Схема базы данных CRM-системы автосервиса (PostgreSQL / Prisma)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  MECHANIC
+}
+
+enum OrderStatus {
+  NEW        // Новая заявка
+  IN_PROGRESS // В работе
+  WAITING_PARTS // Ожидание запчастей
+  DONE       // Выполнена
+  CANCELLED  // Отменена
+}
+
+enum PartStockType {
+  IN_STOCK   // В наличии
+  LOW        // Мало
+  OUT        // Нет в наличии
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role     @default(MANAGER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orders Order[] @relation("ManagerOrders")
+  jobs   Job[]   @relation("MechanicJobs")
+}
+
+model Client {
+  id        Int      @id @default(autoincrement())
+  fullName  String
+  phone     String   @unique
+  email     String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cars   Car[]
+  orders Order[]
+}
+
+model Car {
+  id        Int      @id @default(autoincrement())
+  clientId  Int
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  brand     String
+  model     String
+  year      Int
+  vin       String?  @unique
+  plate     String?
+  createdAt DateTime @default(now())
+
+  orders Order[]
+}
+
+model Service {
+  id          Int      @id @default(autoincrement())
+  title       String   @unique
+  description String?
+  price       Decimal  @db.Decimal(10, 2)
+  durationMin Int      @default(60)
+  isActive    Boolean  @default(true)
+
+  jobs Job[]
+}
+
+model Part {
+  id          Int           @id @default(autoincrement())
+  sku         String        @unique
+  name        String
+  price       Decimal       @db.Decimal(10, 2)
+  quantity    Int           @default(0)
+  minQuantity Int           @default(5)
+  stockType   PartStockType @default(IN_STOCK)
+
+  orderParts OrderPart[]
+}
+
+model Order {
+  id        Int         @id @default(autoincrement())
+  clientId  Int
+  client    Client      @relation(fields: [clientId], references: [id])
+  carId     Int
+  car       Car         @relation(fields: [carId], references: [id])
+  managerId Int?
+  manager   User?       @relation("ManagerOrders", fields: [managerId], references: [id])
+  status    OrderStatus @default(NEW)
+  problem   String
+  totalCost Decimal     @default(0) @db.Decimal(10, 2)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  jobs       Job[]
+  orderParts OrderPart[]
+}
+
+model Job {
+  id          Int      @id @default(autoincrement())
+  orderId     Int
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  serviceId   Int
+  service     Service  @relation(fields: [serviceId], references: [id])
+  mechanicId  Int?
+  mechanic    User?    @relation("MechanicJobs", fields: [mechanicId], references: [id])
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+}
+
+model OrderPart {
+  id       Int   @id @default(autoincrement())
+  orderId  Int
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  partId   Int
+  part     Part  @relation(fields: [partId], references: [id])
+  quantity Int   @default(1)
+
+  @@unique([orderId, partId])
+}
